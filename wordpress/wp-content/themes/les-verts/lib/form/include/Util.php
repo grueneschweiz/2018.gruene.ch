@@ -84,11 +84,20 @@ class Util {
 	 * Add new cron job, if not yet scheduled. Else reschedule.
 	 * Notify site admin by email, if scheduling failed.
 	 *
+	 * Does nothing if a recurring event with the same recurrence is already
+	 * due at or before $start. Rescheduling rewrites the autoloaded cron
+	 * option twice, which hurts under load (e.g. on every form submission).
+	 *
 	 * @param string $hook Action hook to execute when event is run.
 	 * @param int $start Unix timestamp (UTC) for when to run the event first.
 	 * @param string $recurrence How often the event should recur.
 	 */
 	public static function add_cron( $hook, $start, $recurrence ) {
+		$next = self::next_recurring_run( $hook, $recurrence );
+		if ( null !== $next && $next <= $start ) {
+			return;
+		}
+
 		self::remove_cron( $hook );
 
 		$scheduled = wp_schedule_event(
@@ -120,6 +129,31 @@ class Util {
 				$message
 			);
 		}
+	}
+
+	/**
+	 * Timestamp of the next run of a recurring event of $hook with the given
+	 * recurrence. Looks at all args, as add_cron() adds a random one (so
+	 * wp_next_scheduled() can't find it).
+	 *
+	 * @param string $hook
+	 * @param string $recurrence
+	 *
+	 * @return int|null null if not scheduled
+	 */
+	private static function next_recurring_run( $hook, $recurrence ) {
+		foreach ( (array) _get_cron_array() as $timestamp => $hooks ) {
+			if ( empty( $hooks[ $hook ] ) ) {
+				continue;
+			}
+			foreach ( $hooks[ $hook ] as $event ) {
+				if ( isset( $event['schedule'] ) && $recurrence === $event['schedule'] ) {
+					return (int) $timestamp; // cron array is sorted by timestamp
+				}
+			}
+		}
+
+		return null;
 	}
 
 	/**

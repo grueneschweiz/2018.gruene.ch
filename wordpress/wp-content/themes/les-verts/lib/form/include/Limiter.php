@@ -75,16 +75,59 @@ class Limiter {
 	}
 
 	/**
+	 * Cloudflare's published edge ranges (https://www.cloudflare.com/ips/, checked 2026-11-24).
+	 * Filterable with 'supt_form_cloudflare_ip_ranges'.
+	 */
+	const CLOUDFLARE_IP_RANGES = array(
+		'173.245.48.0/20',
+		'103.21.244.0/22',
+		'103.22.200.0/22',
+		'103.31.4.0/22',
+		'141.101.64.0/18',
+		'108.162.192.0/18',
+		'190.93.240.0/20',
+		'188.114.96.0/20',
+		'197.234.240.0/22',
+		'198.41.128.0/17',
+		'162.158.0.0/15',
+		'104.16.0.0/13',
+		'104.24.0.0/14',
+		'172.64.0.0/13',
+		'131.0.72.0/22',
+		'2400:cb00::/32',
+		'2606:4700::/32',
+		'2803:f800::/32',
+		'2405:b500::/32',
+		'2405:8100::/32',
+		'2a06:98c0::/29',
+		'2c0f:f248::/32',
+	);
+
+	/**
 	 * Get visitor IP address.
 	 *
 	 * Defaults to $_SERVER['REMOTE_ADDR'] to prevent X-Forwarded-For IP spoofing.
-	 * When SUPT_TRUST_PROXY_HEADERS is enabled (e.g. behind Cloudflare or a trusted reverse proxy),
-	 * checks HTTP_CF_CONNECTING_IP first, then the first valid IP in HTTP_X_FORWARDED_FOR.
+	 *
+	 * If the request comes from a Cloudflare edge (REMOTE_ADDR in Cloudflare's
+	 * ranges), HTTP_CF_CONNECTING_IP holds the visitor's IP and is used. Requests
+	 * that bypass Cloudflare can't fake it, as their REMOTE_ADDR isn't Cloudflare's.
+	 *
+	 * When SUPT_TRUST_PROXY_HEADERS is enabled (e.g. behind another trusted reverse proxy),
+	 * checks HTTP_CF_CONNECTING_IP first, then the first valid IP in HTTP_X_FORWARDED_FOR,
+	 * regardless of REMOTE_ADDR.
 	 *
 	 * @return string
 	 */
 	private function get_user_ip() {
 		$trust_proxy = defined( 'SUPT_TRUST_PROXY_HEADERS' ) && \SUPT_TRUST_PROXY_HEADERS;
+
+		if ( ! $trust_proxy && ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] )
+		     && self::is_cloudflare_ip( $_SERVER['REMOTE_ADDR'] ?? '' ) ) {
+			$cf_ip = trim( $_SERVER['HTTP_CF_CONNECTING_IP'] );
+			if ( false !== filter_var( $cf_ip, FILTER_VALIDATE_IP ) ) {
+				return $cf_ip;
+			}
+		}
 
 		if ( $trust_proxy ) {
 			if ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
@@ -109,6 +152,73 @@ class Limiter {
 		}
 
 		return '0.0.0.0';
+	}
+
+	/**
+	 * True if $ip is in one of Cloudflare's edge ranges.
+	 *
+	 * @param string $ip
+	 *
+	 * @return bool
+	 */
+	private static function is_cloudflare_ip( $ip ) {
+		$ip = trim( (string) $ip );
+		if ( false === filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			return false;
+		}
+
+		$ranges = function_exists( 'apply_filters' )
+			? (array) apply_filters( 'supt_form_cloudflare_ip_ranges', self::CLOUDFLARE_IP_RANGES )
+			: self::CLOUDFLARE_IP_RANGES;
+
+		foreach ( $ranges as $range ) {
+			if ( self::ip_in_range( $ip, (string) $range ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * CIDR match for IPv4 and IPv6.
+	 *
+	 * @param string $ip valid IP address
+	 * @param string $cidr e.g. 162.158.0.0/15 or 2606:4700::/32
+	 *
+	 * @return bool
+	 */
+	private static function ip_in_range( $ip, $cidr ) {
+		if ( false === strpos( $cidr, '/' ) ) {
+			return false;
+		}
+		list( $subnet, $bits ) = explode( '/', $cidr, 2 );
+
+		$ip_bin     = @inet_pton( $ip );
+		$subnet_bin = @inet_pton( $subnet );
+		if ( false === $ip_bin || false === $subnet_bin || strlen( $ip_bin ) !== strlen( $subnet_bin ) ) {
+			return false; // invalid, or IPv4 vs IPv6
+		}
+
+		$bits      = (int) $bits;
+		$max_bits  = strlen( $ip_bin ) * 8;
+		if ( $bits < 0 || $bits > $max_bits ) {
+			return false;
+		}
+
+		$full_bytes = intdiv( $bits, 8 );
+		if ( substr( $ip_bin, 0, $full_bytes ) !== substr( $subnet_bin, 0, $full_bytes ) ) {
+			return false;
+		}
+
+		$rest = $bits % 8;
+		if ( 0 === $rest ) {
+			return true;
+		}
+
+		$mask = ( 0xFF << ( 8 - $rest ) ) & 0xFF;
+
+		return ( ord( $ip_bin[ $full_bytes ] ) & $mask ) === ( ord( $subnet_bin[ $full_bytes ] ) & $mask );
 	}
 
 	/**
@@ -171,7 +281,7 @@ class Limiter {
 	}
 
 	private function save() {
-		update_option( $this->option_key, $this->get_attempts() );
+		update_option( $this->option_key, $this->get_attempts(), false );
 	}
 
 	/**

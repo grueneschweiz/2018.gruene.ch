@@ -201,7 +201,13 @@ class FormSubmission {
 		$this->save();
 		$this->add_mails_to_sending_queue();
 		$this->add_to_saving_queue();
-		spawn_cron();
+
+		// process the queues soon. spawn_cron() itself ignores DISABLE_WP_CRON,
+		// so check it here: with a system cron, every submit would else start
+		// an extra wp-cron.php request (a full WordPress boot) under load.
+		if ( ! ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) ) {
+			spawn_cron();
+		}
 
 		$this->send_response();
 	}

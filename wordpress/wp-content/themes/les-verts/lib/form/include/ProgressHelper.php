@@ -46,14 +46,15 @@ class ProgressHelper {
 	}
 
 	public static function handle_api_request( WP_REST_Request $request ): array {
+		// optional params: missing ones are null, which the typed constructor rejects
 		$progress = new self(
 			'form',
-			$request->get_param( 'id' ),
-			$request->get_param( 'o' ),
+			(int) $request->get_param( 'id' ),
+			(int) $request->get_param( 'o' ),
 			0,
-			$request->get_param( 'gm' ),
-			$request->get_param( 'g' ),
-			urldecode( $request->get_param( 'l' ) )
+			(string) ( $request->get_param( 'gm' ) ?? 'manual' ),
+			(int) $request->get_param( 'g' ),
+			urldecode( (string) $request->get_param( 'l' ) )
 		);
 
 		return array(

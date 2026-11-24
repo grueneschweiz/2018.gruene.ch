@@ -34,6 +34,15 @@ class Nonce {
 	 * Ensure the house keeping cron is scheduled
 	 */
 	private static function schedule_cron() {
+		// only schedule if missing. rescheduling on every nonce request rewrites
+		// the autoloaded cron option twice per form view, which hurts under load.
+		// (wp_next_scheduled() doesn't work here, as add_cron() adds a random arg)
+		foreach ( (array) _get_cron_array() as $events ) {
+			if ( isset( $events[ self::CRON_HOOK_REMOVE_EXPIRED ] ) ) {
+				return;
+			}
+		}
+
 		Util::add_cron( self::CRON_HOOK_REMOVE_EXPIRED, time(), self::CRON_REMOVE_EXPIRED_INTERVAL );
 	}
 
