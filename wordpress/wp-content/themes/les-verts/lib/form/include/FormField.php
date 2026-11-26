@@ -292,7 +292,7 @@ class FormField {
 			case self::TYPE_PHONE:
 				$allowed = '\d\+ -\\\(\)';
 
-				return preg_replace( "/[^${allowed}]/", '', $data );
+				return preg_replace( "/[^{$allowed}]/", '', $data );
 
 			case self::TYPE_EMAIL:
 				// autofix the most common typos

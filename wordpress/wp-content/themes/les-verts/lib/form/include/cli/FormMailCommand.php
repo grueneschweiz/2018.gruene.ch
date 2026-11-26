@@ -102,7 +102,7 @@ class FormMailCommand {
 		$idx   = absint( $args[0] );
 
 		if ( ! array_key_exists( $idx, $mails ) ) {
-			WP_CLI::error( "Invalid id: ${args[0]}" );
+			WP_CLI::error( "Invalid id: {$args[0]}" );
 		}
 
 		/** @var Mail $mail */
