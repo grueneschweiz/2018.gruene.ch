@@ -12,16 +12,16 @@ use function wp_reset_postdata;
 use function wp_update_post;
 
 /**
- * Run immediately if called by the cli, else hook into the import_end action.
+ * Convert the content after an import in wp-admin (WordPress Importer).
  *
- * The import_end hook is not called, if the import is done by cli. So we have
- * to call this class manually.
+ * The import_end hook is not called if the import is done by the cli. Run
+ * `wp les-verts migrate-content` after such an import.
+ *
+ * Never run the conversion just because this file is loaded: since WP-CLI 3.0,
+ * `wp plugin` and `wp theme` commands run as admin requests, so this file is
+ * loaded by them and would rewrite all posts on every call.
  */
-if ( defined( '\WP_CLI' ) && \WP_CLI ) {
-	Importer::import();
-} else {
-	add_action( 'import_end', array( '\SUPT\Importer', 'import' ) );
-}
+add_action( 'import_end', array( '\SUPT\Importer', 'import' ) );
 
 class Importer {
 	private static $instance;

@@ -60,7 +60,7 @@ import_post_type() {
 
 migrate_post_content() {
 		local url="$1"
-		if wp --url="$url" eval-file "wp-content/themes/les-verts/lib/admin/import-handler.php"; then
+		if wp --url="$url" les-verts migrate-content; then
 			echo "Migration completed"
 		else
 			echo "ERROR migrating content."
