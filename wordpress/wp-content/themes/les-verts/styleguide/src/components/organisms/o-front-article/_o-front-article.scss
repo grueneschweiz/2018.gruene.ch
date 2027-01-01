@@ -122,11 +122,18 @@
 	}
 
 	&__author-image {
+		flex-shrink: 0;
 		width: 100px;
 		height: 100px;
+		overflow: hidden;
 		transform: rotate(-5deg);
 		transform-origin: bottom right;
 		margin-left: 20px;
+
+		> .a-image {
+			// Keep the portrait level and cover the corners, as in m-quote.
+			transform: rotate(5deg) scale(1.09);
+		}
 
 		@include m.media(480px) {
 			margin-top: -27px;
